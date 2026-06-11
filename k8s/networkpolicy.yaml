@@ -1,0 +1,57 @@
+---
+# Reference NetworkPolicy — REQUIRED reading for this server's security model.
+#
+# The upstream zwave-js-ui WS server (zwave-js-server protocol, port 3000) has
+# NO authentication of its own: anything that can reach it has full Z-Wave
+# control, including lock actuation. This policy makes zwavejs-mcp the only
+# path to it:
+#
+#   1. zwavejs-mcp ingress:  only from your MCP-consuming agents, on 3000.
+#   2. zwavejs-mcp egress:   only to the zwave-js-ui pod on 3000 (plus DNS).
+#
+# Pair it with a matching ingress policy ON THE ZWAVE-JS-UI POD that admits
+# only zwavejs-mcp (and whatever else legitimately uses it, e.g. Home
+# Assistant). Adjust namespaces/labels to your cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zwavejs-mcp
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app: zwavejs-mcp
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Only the agent workloads may talk MCP to this server.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agents
+      ports:
+        - protocol: TCP
+          port: 3000
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # The zwave-js-ui WS server — the ONLY allowed destination.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: home-automation
+          podSelector:
+            matchLabels:
+              app: zwavejs
+      ports:
+        - protocol: TCP
+          port: 3000

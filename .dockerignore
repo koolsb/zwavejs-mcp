@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.git/
+.github/
+*.md
+.env
+.env.*
+*.log
+coverage/
+.claude/
+k8s/
+tests/
+docker-compose*.yml

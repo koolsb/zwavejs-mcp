@@ -1,0 +1,19 @@
+services:
+  zwavejs-mcp:
+    image: ghcr.io/koolsb/zwavejs-mcp:latest
+    # Or build locally:
+    # build: .
+    ports:
+      - "3001:3000"
+    environment:
+      # WebSocket URL of the zwave-js-ui embedded WS server (NOT the web UI on 8091)
+      ZWAVE_WS_URL: "ws://zwave-js-ui:3000"
+      # Optional: require this bearer token on inbound /mcp requests
+      # MCP_AUTH_TOKEN: "change-me"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

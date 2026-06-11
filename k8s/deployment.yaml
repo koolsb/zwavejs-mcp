@@ -1,0 +1,86 @@
+---
+# Secret — store MCP_AUTH_TOKEN as a Kubernetes secret. Create with:
+#   kubectl create secret generic zwavejs-mcp \
+#     --from-literal=MCP_AUTH_TOKEN=<random inbound bearer token>
+#
+# These manifests are reference examples — in a GitOps repo, prefer a
+# SealedSecret/ExternalSecret over a plain Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: zwavejs-mcp
+  namespace: default
+type: Opaque
+# stringData:
+#   MCP_AUTH_TOKEN: "change-me"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zwavejs-mcp
+  namespace: default
+  labels:
+    app: zwavejs-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zwavejs-mcp
+  template:
+    metadata:
+      labels:
+        app: zwavejs-mcp
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: zwavejs-mcp
+          image: ghcr.io/koolsb/zwavejs-mcp:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+              name: http
+              protocol: TCP
+          env:
+            # The zwave-js-ui embedded WS server (zwave-js-server protocol),
+            # NOT the web UI on 8091. This endpoint has NO authentication of
+            # its own — see the NetworkPolicy in networkpolicy.yaml.
+            - name: ZWAVE_WS_URL
+              value: "ws://zwavejs.home-automation.svc.cluster.local:3000"
+            - name: MCP_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: zwavejs-mcp
+                  key: MCP_AUTH_TOKEN
+                  optional: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
